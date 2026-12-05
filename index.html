@@ -157,7 +157,7 @@ $("themMic").innerHTML = $("meMic").innerHTML = MIC;
 
 function showThemHint(){ setBig("them", LANGS[langSel.value].hint, "hint"); $("themSub").textContent=""; }
 showThemHint();
-langSel.onchange = () => { put("i.lang", langSel.value); showThemHint(); };
+langSel.onchange = () => { put("i.lang", langSel.value); showThemHint(); if (live) stopLive(); };
 
 function setBig(side, text, kind){
   const el = $(side+"Big");
@@ -196,45 +196,68 @@ $("typeForm").onsubmit = e => {
 
 /* ---------- speech recognition ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, recSide = null;
-if (!SR) {
-  $("meMic").disabled = $("themMic").disabled = true;
-  setBig("me","이 브라우저는 음성 인식을 지원하지 않습니다. 크롬에서 열어 주세요. 글자 입력은 쓸 수 있습니다.","err");
-  $("typeForm").classList.add("show");
+let rec = null, recSide = null, live = false, lastHeard = 0;
+const LIVE_IDLE_MS = 60000;
+
+function stopLive(msg){
+  live = false;
+  $("themMic").classList.remove("on");
+  status(msg || "");
+  if (recSide === "them") rec.stop();
 }
 
 function listen(side){
+  if (side === "them" && live) { stopLive(); return; }
+  if (side === "me" && live) stopLive();
   if (rec) { const same = recSide === side; rec.stop(); if (same) return; }
   speechSynthesis.cancel();
   keepAwake();
-  const lang = side === "me" ? "ko-KR" : langSel.value;
+  if (side === "them") {
+    live = true; lastHeard = Date.now();
+    $("themMic").classList.add("on");
+    status("상대방 말 듣는 중 · 다시 누르면 멈춤");
+  }
+  start(side);
+}
+
+function start(side){
   const r = new SR();
-  r.lang = lang; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
-  let finalText = "";
+  r.lang = side === "me" ? "ko-KR" : langSel.value;
+  r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+  let finalText = "", heard = "";
   const sub = $(side+"Sub");
-  r.onstart = () => { $(side+"Mic").classList.add("on"); sub.textContent = side==="me" ? "듣는 중…" : "…"; };
+  r.onstart = () => { if (side === "me") { $("meMic").classList.add("on"); sub.textContent = "듣는 중…"; } };
   r.onresult = e => {
     let interim = ""; finalText = "";
     for (const res of e.results) (res.isFinal ? (finalText += res[0].transcript) : (interim += res[0].transcript));
-    sub.textContent = finalText + interim;
+    heard = finalText + interim;
+    sub.textContent = heard;
+    lastHeard = Date.now();
   };
   r.onerror = e => {
-    if (e.error === "not-allowed" || e.error === "service-not-allowed") status("마이크 권한을 허용해 주세요");
-    else if (e.error === "no-speech") status("소리가 들리지 않았습니다");
-    else if (e.error === "network") status("음성 인식에 인터넷이 필요합니다");
+    if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") stopLive("마이크 권한을 허용해 주세요");
+    else if (e.error === "network") stopLive("음성 인식에 인터넷이 필요합니다");
+    else if (e.error === "no-speech" && side === "me") status("소리가 들리지 않았습니다");
   };
   r.onend = () => {
-    $(side+"Mic").classList.remove("on");
-    rec = null; recSide = null;
-    const t = (finalText || sub.textContent).trim();
-    if (t && t !== "듣는 중…" && t !== "…") handle(side, t);
-    else sub.textContent = "";
+    if (side === "me") $("meMic").classList.remove("on");
+    if (rec === r) { rec = null; recSide = null; }
+    const t = (finalText || heard).trim();
+    if (t) enqueue(side, t);
+    else if (side === "me") sub.textContent = "";
+    if (side !== "them" || !live) return;
+    if (Date.now() - lastHeard > LIVE_IDLE_MS) { stopLive("1분 동안 말이 없어 듣기를 멈췄습니다"); return; }
+    setTimeout(() => { if (live && !rec) start("them"); }, 50);
   };
   rec = r; recSide = side;
-  try { r.start(); } catch { rec = null; }
+  try { r.start(); } catch { rec = null; recSide = null; if (side === "them") stopLive(); }
 }
 $("meMic").onclick = () => listen("me");
 $("themMic").onclick = () => listen("them");
+document.addEventListener("visibilitychange", () => { if (document.hidden) { if (live) stopLive(); rec?.stop(); } });
+
+let queue = Promise.resolve();
+function enqueue(side, text){ queue = queue.then(() => handle(side, text)).catch(() => {}); }
 
 /* ---------- translate ---------- */
 let ctl = null;
@@ -355,7 +378,7 @@ async function handle(side, text){
       status("");
       setBig(toSide, out);
       if (side === "them") setBig("them", L.hint, "hint");
-      speak(out, toCode);
+      if (!(live && toCode === "ko-KR")) speak(out, toCode);
       return;
     } catch (e) {
       if (e?.name === "AbortError") return;

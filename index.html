@@ -28,22 +28,26 @@ body{
   display:flex;flex-direction:column;height:100dvh;overflow:hidden;
   padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);
 }
-.half{flex:1;min-height:0;display:flex;flex-direction:column;padding:16px 18px 14px;gap:8px}
+.half{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 14px 12px;gap:8px}
 .them{background:var(--them);transform:rotate(180deg)}
 .me{background:var(--me)}
-.sub{font-size:15px;color:var(--muted);min-height:1.4em;overflow:auto;max-height:22%}
-.big{
-  flex:1;min-height:0;overflow:auto;font-size:28px;line-height:1.4;font-weight:600;
-  white-space:pre-wrap;word-break:break-word;cursor:pointer;
-}
-.big.hint{font-weight:400;font-size:20px;color:var(--muted);cursor:default}
-.big.err{font-size:17px;font-weight:400;color:var(--err)}
+.log{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px;overscroll-behavior:contain}
+.log > :first-child{margin-top:auto}
+.b{max-width:88%;padding:7px 11px;border-radius:14px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+.b.own{align-self:flex-end;font-size:14px;color:var(--muted);border:1px solid var(--line)}
+.b.draft{border-style:dashed}
+.b.other{align-self:flex-start;font-size:18px;font-weight:600;cursor:pointer}
+.me .b.other{background:var(--them)}
+.them .b.other{background:var(--me)}
+.b.wait{color:var(--muted);font-weight:400}
+.b.err{align-self:flex-start;font-size:14px;color:var(--err);border:1px solid var(--err)}
+.hint{color:var(--muted);font-size:17px;text-align:center;padding:12px}
 .row{display:flex;align-items:center;justify-content:center;gap:14px}
 .mic{
-  width:76px;height:76px;border-radius:50%;border:0;cursor:pointer;
+  width:64px;height:64px;border-radius:50%;border:0;cursor:pointer;
   background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;
 }
-.mic svg{width:32px;height:32px}
+.mic svg{width:28px;height:28px}
 .mic.on{background:var(--live)}
 @media (prefers-reduced-motion:no-preference){.mic.on{animation:p 1.1s ease-in-out infinite}}
 @keyframes p{50%{transform:scale(1.08)}}
@@ -91,8 +95,7 @@ dialog a{color:var(--accent)}
 <body>
 
 <section class="half them" id="them">
-  <div class="sub" id="themSub"></div>
-  <div class="big hint" id="themBig"></div>
+  <div class="log" id="themLog"></div>
   <div class="row">
     <button class="mic" id="themMic" aria-label="상대방 말하기"></button>
   </div>
@@ -101,14 +104,16 @@ dialog a{color:var(--accent)}
 <div class="mid">
   <select id="lang" aria-label="상대 언어"></select>
   <span class="status" id="status"></span>
+  <button class="icon" id="clear" aria-label="대화 지우기">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>
+  </button>
   <button class="icon" id="gear" aria-label="설정">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
   </button>
 </div>
 
 <section class="half me" id="me">
-  <div class="sub" id="meSub"></div>
-  <div class="big hint" id="meBig">아래 버튼을 누르고 한국어로 말하세요</div>
+  <div class="log" id="meLog"></div>
   <form class="type" id="typeForm">
     <input id="typeIn" placeholder="한국어로 입력" autocomplete="off" enterkeyhint="send">
     <button>번역</button>
@@ -155,15 +160,46 @@ for (const [code,l] of Object.entries(LANGS)) langSel.add(new Option(`${l.ko} ·
 langSel.value = LANGS[get("i.lang","ja-JP")] ? get("i.lang","ja-JP") : "ja-JP";
 $("themMic").innerHTML = $("meMic").innerHTML = MIC;
 
-function showThemHint(){ setBig("them", LANGS[langSel.value].hint, "hint"); $("themSub").textContent=""; }
-showThemHint();
-langSel.onchange = () => { put("i.lang", langSel.value); showThemHint(); if (live) stopLive(); };
+langSel.onchange = () => { put("i.lang", langSel.value); if (live) stopLive(); render(); };
 
-function setBig(side, text, kind){
-  const el = $(side+"Big");
-  el.className = "big" + (kind ? " "+kind : "");
-  el.textContent = text;
+const MAX_LOG = 60;
+const log = [];
+const draft = {me: "", them: ""};
+
+function bubble(box, cls, text, onTap){
+  const d = document.createElement("div");
+  d.className = "b " + cls;
+  d.textContent = text;
+  if (onTap) d.onclick = onTap;
+  box.appendChild(d);
 }
+
+function render(force){
+  for (const panel of ["me", "them"]) {
+    const box = $(panel + "Log");
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+    box.replaceChildren();
+    if (!log.length && !draft.me && !draft.them) {
+      const h = document.createElement("div");
+      h.className = "hint";
+      h.textContent = panel === "me" ? "아래 버튼을 누르고 한국어로 말하세요" : LANGS[langSel.value].hint;
+      box.appendChild(h);
+    }
+    for (const e of log) {
+      if (e.who === panel) bubble(box, "own", e.orig);
+      if (e.err) { if (panel === "me") bubble(box, "err", e.err); continue; }
+      if (e.who !== panel) {
+        if (e.tr) bubble(box, "other", e.tr, () => speak(e.tr, e.who === "me" ? e.code : "ko-KR"));
+        else bubble(box, "other wait", "…");
+      }
+    }
+    if (draft[panel]) bubble(box, "own draft", draft[panel]);
+    if (force || nearBottom) box.scrollTop = box.scrollHeight;
+  }
+}
+render();
+$("clear").onclick = () => { log.length = 0; render(); };
+
 function status(t){ $("status").textContent = t || ""; }
 
 /* ---------- settings ---------- */
@@ -191,7 +227,7 @@ $("typeForm").onsubmit = e => {
   e.preventDefault();
   const t = $("typeIn").value.trim(); if (!t) return;
   $("typeIn").value = ""; $("typeIn").blur();
-  handle("me", t);
+  enqueue("me", t);
 };
 
 /* ---------- speech recognition ---------- */
@@ -225,13 +261,12 @@ function start(side){
   r.lang = side === "me" ? "ko-KR" : langSel.value;
   r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
   let finalText = "", heard = "";
-  const sub = $(side+"Sub");
-  r.onstart = () => { if (side === "me") { $("meMic").classList.add("on"); sub.textContent = "듣는 중…"; } };
+  r.onstart = () => { if (side === "me") { $("meMic").classList.add("on"); draft.me = "듣는 중…"; render(true); } };
   r.onresult = e => {
     let interim = ""; finalText = "";
     for (const res of e.results) (res.isFinal ? (finalText += res[0].transcript) : (interim += res[0].transcript));
     heard = finalText + interim;
-    sub.textContent = heard;
+    draft[side] = heard; render();
     lastHeard = Date.now();
   };
   r.onerror = e => {
@@ -243,8 +278,8 @@ function start(side){
     if (side === "me") $("meMic").classList.remove("on");
     if (rec === r) { rec = null; recSide = null; }
     const t = (finalText || heard).trim();
-    if (t) enqueue(side, t);
-    else if (side === "me") sub.textContent = "";
+    draft[side] = "";
+    if (t) enqueue(side, t); else render();
     if (side !== "them" || !live) return;
     if (Date.now() - lastHeard > LIVE_IDLE_MS) { stopLive("1분 동안 말이 없어 듣기를 멈췄습니다"); return; }
     setTimeout(() => { if (live && !rec) start("them"); }, 50);
@@ -257,10 +292,15 @@ $("themMic").onclick = () => listen("them");
 document.addEventListener("visibilitychange", () => { if (document.hidden) { if (live) stopLive(); rec?.stop(); } });
 
 let queue = Promise.resolve();
-function enqueue(side, text){ queue = queue.then(() => handle(side, text)).catch(() => {}); }
+function enqueue(side, text){
+  const e = {who: side, orig: text, tr: "", err: "", code: side === "me" ? langSel.value : "ko-KR"};
+  log.push(e);
+  if (log.length > MAX_LOG) log.shift();
+  render(true);
+  queue = queue.then(() => translate(e)).catch(() => {});
+}
 
 /* ---------- translate ---------- */
-let ctl = null;
 
 function systemPrompt(fromName, toName, toCode){
   const polite = toCode === "ja-JP" ? " Use polite です/ます form."
@@ -349,23 +389,16 @@ async function callGemini(key, model, sys, msg, signal, onText, withThinking = t
   }
 }
 
-async function handle(side, text){
+async function translate(e){
   const key = get("i.key","");
-  if (!key) { openSettings(); return; }
-  const code = langSel.value, L = LANGS[code];
-  const toSide = side === "me" ? "them" : "me";
-  const fromName = side === "me" ? "Korean" : L.en;
-  const toName   = side === "me" ? L.en : "Korean";
-  const toCode   = side === "me" ? code : "ko-KR";
+  if (!key) { e.err = "설정에서 API 키를 넣어 주세요."; render(true); if (!dlg.open) openSettings(); return; }
+  const L = LANGS[e.who === "me" ? e.code : langSel.value];
+  const fromName = e.who === "me" ? "Korean" : L.en;
+  const toName   = e.who === "me" ? L.en : "Korean";
+  const toCode   = e.who === "me" ? e.code : "ko-KR";
 
-  $(side+"Sub").textContent = text;
-  setBig(side, "", "hint");
-  if (side === "them") setBig("them", "…", "hint");
-  setBig(toSide, "…", "hint");
-  $(toSide+"Sub").textContent = "";
-
-  ctl?.abort(); ctl = new AbortController();
-  const msg = `Translate the text below from ${fromName} into ${toName}. Reply in ${toName} only, never in ${fromName}.\n\n<text>\n${text}\n</text>`;
+  const ctl = new AbortController();
+  const msg = `Translate the text below from ${fromName} into ${toName}. Reply in ${toName} only, never in ${fromName}.\n\n<text>\n${e.orig}\n</text>`;
   const sys = systemPrompt(fromName, toName, toCode);
   const first = get("i.model", DEFAULT_MODEL);
   const chain = [first, ...BACKUP_MODELS.filter(m => m !== first)];
@@ -373,33 +406,30 @@ async function handle(side, text){
   for (let k = 0; k < chain.length; k++) {
     if (k > 0) status("다른 모델로 재시도 중");
     try {
-      const out = await callGemini(key, chain[k], sys, msg, ctl.signal, k === 0 ? (t => setBig(toSide, t)) : null);
-      if (!rightScript(out, toCode)) { lastErr = {message:"wrong language"}; setBig(toSide, "…", "hint"); continue; }
-      status("");
-      setBig(toSide, out);
-      if (side === "them") setBig("them", L.hint, "hint");
+      const out = await callGemini(key, chain[k], sys, msg, ctl.signal, k === 0 ? (t => { e.tr = t; render(); }) : null);
+      if (!rightScript(out, toCode)) { lastErr = {message:"wrong language"}; e.tr = ""; render(); continue; }
+      if (k > 0) status(live ? "상대방 말 듣는 중 · 다시 누르면 멈춤" : "");
+      e.tr = out; render();
       if (!(live && toCode === "ko-KR")) speak(out, toCode);
       return;
-    } catch (e) {
-      if (e?.name === "AbortError") return;
-      lastErr = e;
-      const retryable = e?.status === "timeout" || e?.status === 404 || e?.status === 429 || e?.status >= 500;
+    } catch (err) {
+      lastErr = err;
+      const retryable = err?.status === "timeout" || err?.status === 404 || err?.status === 429 || err?.status >= 500;
       if (!retryable) break;
     }
   }
-  status("");
-  const e = lastErr || {};
+  status(live ? "상대방 말 듣는 중 · 다시 누르면 멈춤" : "");
+  const x = lastErr || {};
   let m = "번역하지 못했습니다. 다시 말해 주세요.";
-  if (e.message === "wrong language") m = "번역이 제대로 되지 않았습니다. 한 번 더 말해 주세요.";
-  else if (e.status === 400 || e.status === 403) m = "API 키를 확인해 주세요 (설정).";
-  else if (e.status === 404) m = "모델을 찾을 수 없습니다. 설정에서 모델 이름을 확인해 주세요.";
-  else if (e.status === 429) m = "무료 사용 한도에 걸렸습니다. 1분쯤 뒤 다시 시도해 주세요.";
-  else if (e.status === "timeout") m = "응답이 너무 늦습니다. 인터넷 상태를 확인하고 다시 말해 주세요.";
-  else if (e.status >= 500) m = "구글 서버가 붐빕니다. 잠시 후 다시 시도해 주세요.";
-  else if (!navigator.onLine || e instanceof TypeError) m = "인터넷 연결을 확인해 주세요.";
-  if (e.status && e.status !== "timeout") m += `\n(오류 ${e.status}${e.message ? ": " + e.message.slice(0,120) : ""})`;
-  setBig("me", m, "err");
-  if (toSide === "them") setBig("them", "…", "hint");
+  if (x.message === "wrong language") m = "번역이 제대로 되지 않았습니다. 한 번 더 말해 주세요.";
+  else if (x.status === 400 || x.status === 403) m = "API 키를 확인해 주세요 (설정).";
+  else if (x.status === 404) m = "모델을 찾을 수 없습니다. 설정에서 모델 이름을 확인해 주세요.";
+  else if (x.status === 429) m = "사용 한도에 걸렸습니다. 1분쯤 뒤 다시 시도해 주세요.";
+  else if (x.status === "timeout") m = "응답이 너무 늦습니다. 인터넷 상태를 확인하고 다시 말해 주세요.";
+  else if (x.status >= 500) m = "구글 서버가 붐빕니다. 잠시 후 다시 시도해 주세요.";
+  else if (!navigator.onLine || x instanceof TypeError) m = "인터넷 연결을 확인해 주세요.";
+  if (x.status && x.status !== "timeout") m += `\n(오류 ${x.status}${x.message ? ": " + x.message.slice(0,120) : ""})`;
+  e.tr = ""; e.err = m; render(true);
 }
 
 /* ---------- speech output ---------- */
@@ -414,8 +444,6 @@ function speak(text, lang){
   u.voice = voices.find(v => v.lang.replace("_","-") === lang) || voices.find(v => v.lang.startsWith(base)) || null;
   speechSynthesis.speak(u);
 }
-$("meBig").onclick = () => { const el=$("meBig"); if (!el.classList.contains("hint") && !el.classList.contains("err")) speak(el.textContent, "ko-KR"); };
-$("themBig").onclick = () => { const el=$("themBig"); if (!el.classList.contains("hint")) speak(el.textContent, langSel.value); };
 
 /* ---------- keep screen on while in use ---------- */
 let lock = null;
